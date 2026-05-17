@@ -12,7 +12,11 @@
       "Bash(pnpm create *)",
       "PowerShell(Set-Content *)",
       "Bash(pnpm install *)",
-      "Bash(timeout 15 pnpm dev)"
+      "Bash(timeout 15 pnpm dev)",
+      "Bash(git commit -m ' *)",
+      "Bash(pnpm add *)",
+      "Bash(pnpm exec *)",
+      "Bash(git commit *)"
     ]
   }
 }
