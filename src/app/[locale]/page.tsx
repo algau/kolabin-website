@@ -1,5 +1,24 @@
+import type { Metadata } from "next";
+import { buildMetadata } from "@/lib/seo/metadata";
 import { setRequestLocale } from "next-intl/server";
 import { getTranslations } from "next-intl/server";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+  return buildMetadata({
+    locale,
+    title: locale === "id" ? "Kolabin — AI Implementation & Tech Solutions" : "Kolabin — AI Implementation & Tech Solutions",
+    description:
+      locale === "id"
+        ? "Kami merancang, membangun, dan mendeploy otomasi AI, agen, dan platform custom untuk bisnis yang berkembang."
+        : "We design, build, and deploy AI automation, agents, and custom platforms for growing businesses.",
+    path: "/",
+  });
+}
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Link } from "@/lib/i18n/navigation";
 import { CTABand } from "@/components/sections/CTABand";
