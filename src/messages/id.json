@@ -1,0 +1,20 @@
+{
+  "nav": {
+    "services": "Layanan",
+    "work": "Karya",
+    "pricing": "Harga",
+    "blog": "Blog",
+    "about": "Tentang",
+    "contact": "Kontak",
+    "bookCall": "Book konsultasi"
+  },
+  "footer": {
+    "rights": "Semua hak dilindungi.",
+    "tagline": "AI Implementation dan solusi teknologi untuk bisnis yang berkembang."
+  },
+  "common": {
+    "learnMore": "Pelajari lebih lanjut",
+    "getStarted": "Mulai sekarang",
+    "comingSoon": "Segera hadir"
+  }
+}

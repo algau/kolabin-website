@@ -1,0 +1,20 @@
+{
+  "nav": {
+    "services": "Services",
+    "work": "Work",
+    "pricing": "Pricing",
+    "blog": "Blog",
+    "about": "About",
+    "contact": "Contact",
+    "bookCall": "Book a call"
+  },
+  "footer": {
+    "rights": "All rights reserved.",
+    "tagline": "AI Implementation and tech solutions for growing businesses."
+  },
+  "common": {
+    "learnMore": "Learn more",
+    "getStarted": "Get started",
+    "comingSoon": "Coming soon"
+  }
+}
