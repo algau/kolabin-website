@@ -6,9 +6,16 @@ import { getBlogPostBySlug, getAllBlogPosts } from "@/lib/sanity/queries";
 import { Link } from "@/lib/i18n/navigation";
 import { ArrowLeft } from "lucide-react";
 
+export const dynamicParams = true;
+
 export async function generateStaticParams() {
-  const posts = await getAllBlogPosts();
-  return posts.map((p) => ({ slug: p.slug.current }));
+  if (!process.env.NEXT_PUBLIC_SANITY_PROJECT_ID) return [];
+  try {
+    const posts = await getAllBlogPosts();
+    return posts.map((p) => ({ slug: p.slug.current }));
+  } catch {
+    return [];
+  }
 }
 
 function formatDate(dateStr: string, locale: string) {

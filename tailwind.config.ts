@@ -2,7 +2,7 @@ import type { Config } from "tailwindcss";
 import animate from "tailwindcss-animate";
 
 const config: Config = {
-  darkMode: ["class"],
+  darkMode: ["class", "[data-mode='dark']"],
   content: ["./src/**/*.{ts,tsx,mdx}"],
   theme: {
     container: {

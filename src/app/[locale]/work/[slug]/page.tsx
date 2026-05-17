@@ -7,9 +7,16 @@ import { getCaseStudyBySlug, getAllCaseStudies } from "@/lib/sanity/queries";
 import { Link } from "@/lib/i18n/navigation";
 import { ArrowLeft } from "lucide-react";
 
+export const dynamicParams = true;
+
 export async function generateStaticParams() {
-  const cases = await getAllCaseStudies();
-  return cases.map((cs) => ({ slug: cs.slug.current }));
+  if (!process.env.NEXT_PUBLIC_SANITY_PROJECT_ID) return [];
+  try {
+    const cases = await getAllCaseStudies();
+    return cases.map((cs) => ({ slug: cs.slug.current }));
+  } catch {
+    return [];
+  }
 }
 
 export default async function CaseStudyPage({

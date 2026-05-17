@@ -1,5 +1,6 @@
 import imageUrlBuilder from "@sanity/image-url";
-import type { SanityImageSource } from "@sanity/image-url/lib/types/types";
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type SanityImageSource = any;
 import { client } from "./client";
 
 const builder = imageUrlBuilder(client);

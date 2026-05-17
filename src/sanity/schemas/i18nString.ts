@@ -10,6 +10,7 @@ export default defineType({
   ],
   preview: {
     select: { id: "id", en: "en" },
-    prepare: ({ id, en }: { id: string; en: string }) => ({ title: id || en || "(empty)" }),
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    prepare: (selection: any) => ({ title: selection.id || selection.en || "(empty)" }),
   },
 });
