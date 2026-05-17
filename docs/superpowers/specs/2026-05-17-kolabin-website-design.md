@@ -11,9 +11,11 @@ Kolabin is a services company offering:
 - **AI Implementation** — automation, agent deployment, AI workflows
 - **Tech Solutions** — custom internal software (ERP, CRM) for businesses
 
-This spec defines a marketing website to drive lead generation, demonstrate capability, present productized offerings with pricing anchors, and build authority via content. The site is bilingual (Bahasa Indonesia / English), mobile-first, and visually modern-minimalist.
+This spec defines the marketing website at **kolabin.com** to drive lead generation, demonstrate capability, present productized offerings with pricing anchors, and build authority via content. The site is bilingual (Bahasa Indonesia / English), mobile-first, and visually modern-minimalist.
 
 The primary target audience is **SME owners in Indonesia / SEA**. Tone is practical, ROI-focused, and accessible to non-engineering buyers while signaling technical credibility.
+
+The owner must be able to **edit content and publish blog posts from anywhere** without involving a developer — handled by an embedded Sanity Studio at `/studio`.
 
 ## 2. Goals
 
@@ -37,15 +39,17 @@ The primary target audience is **SME owners in Indonesia / SEA**. Tone is practi
 - **Framework:** Next.js 15 (App Router), TypeScript
 - **Styling:** Tailwind CSS, shadcn/ui components, Lucide icons
 - **i18n:** `next-intl` for routing, dictionaries, and date/number formatting
-- **Content:** MDX for blog posts and case studies via `@next/mdx` + `gray-matter`
+- **CMS:** **Sanity** (hosted) — Studio embedded at `/studio`, content delivered via GROQ queries. Free tier sufficient for this site.
 - **Fonts:** Inter (variable) via `next/font/google`
 - **Forms / Email:** Next.js Server Actions → Resend SDK for transactional email
 - **Booking:** Cal.com embed (alternative: Calendly) on `/contact` and modal triggers
-- **Messaging:** WhatsApp Click-to-Chat link (`wa.me/<number>`)
+- **Messaging:** WhatsApp Click-to-Chat link (`wa.me/<number>`) with bilingual pre-filled message
 - **Analytics:** Plausible (privacy-friendly, no cookie banner needed)
 - **Hosting:** Vercel
 - **Package manager:** pnpm
 - **Linting / formatting:** ESLint + Prettier + Tailwind plugin
+
+**Alternative if you prefer git-based content (no external service):** swap Sanity for **Keystatic**. Content lives as MDX/JSON in the repo, admin UI runs at `/keystatic`, edits commit to GitHub. Free, no DB, but requires the editor to have a GitHub account.
 
 ## 5. Site architecture
 
@@ -103,31 +107,33 @@ src/
       faq/page.tsx
     api/
       contact/route.ts            Contact form handler (or use server action)
+      revalidate/route.ts         Sanity webhook → revalidateTag()
+    studio/[[...tool]]/page.tsx   Embedded Sanity Studio (separate from [locale])
     sitemap.ts
     robots.ts
   components/
     ui/                           shadcn primitives
     sections/                     Page section blocks (Hero, ServicesPreview, ...)
     layout/                       Nav, Footer, LanguageToggle, WhatsAppFAB, MobileNav
-    content/                      MDX renderers (CaseStudyCard, BlogPostCard, ...)
-  content/
-    case-studies/                 *.id.mdx / *.en.mdx pairs
-    blog/                         *.id.mdx / *.en.mdx pairs
-    services.ts                   typed service definitions (single source of truth)
-    team.ts                       typed team members
-    faq.ts                        typed FAQ entries (id + en)
-    pricing.ts                    typed pricing tiers
+    portable-text/                Sanity Portable Text renderers (Image, Callout, Code, ...)
+  sanity/
+    schemas/                      All schema definitions (service, caseStudy, blogPost, ...)
+    config.ts                     Sanity Studio config
+    structure.ts                  Custom Studio navigation structure
   lib/
+    sanity/
+      client.ts                   Sanity client (server + browser)
+      queries.ts                  GROQ queries
+      image.ts                    @sanity/image-url helper
     i18n/                         next-intl config, locale helpers
     seo/                          metadata builder, JSON-LD helpers
-    mdx/                          MDX loader, frontmatter parser
     analytics.ts                  Plausible wrapper
   messages/
-    id.json, en.json              UI strings
+    id.json, en.json              UI strings (nav, footer, form labels — non-CMS UI text)
   styles/
     globals.css                   Tailwind base + design tokens
 public/
-  images/                         logos, og images, case study screenshots
+  images/                         logos, og defaults, favicons (CMS uploads go to Sanity CDN)
   favicons/
 ```
 
@@ -250,7 +256,7 @@ Form behavior: Server Action validates with Zod → sends email via Resend → r
 
 ### 7.8 Case study detail (`/[locale]/work/[slug]`)
 
-Driven by MDX frontmatter + body. Layout:
+Driven by Sanity `caseStudy` document. Layout:
 
 1. **Header** — client, project title, 1-line outcome, tags (service line, industry)
 2. **Hero image** — placeholder screenshot or visual
@@ -274,10 +280,10 @@ Driven by MDX frontmatter + body. Layout:
 
 ### 7.11 Blog post (`/[locale]/blog/[slug]`)
 
-MDX-driven. Layout:
+Driven by Sanity `blogPost` document. Layout:
 
 1. **Header** — title, eyebrow tag, date, reading time, author
-2. **Body** — prose styles (typography plugin), code blocks with syntax highlighting (`shiki`), images responsive
+2. **Body** — Sanity Portable Text rendered with prose styles, code blocks with syntax highlighting (`shiki`), images served from Sanity CDN via `next/image`
 3. **Author bio** — small block at end
 4. **Related posts** — 3 cards
 5. **CTA band**
@@ -301,76 +307,80 @@ MDX-driven. Layout:
 - **CaseStudyCard** — used on Home featured + Work index + Related
 - **EmptyState** — props: title, body, optional CTA. Used on Work, Blog, Pricing fallbacks.
 
-## 8. Content model
+## 8. Content model (Sanity-driven)
 
-All structured content lives in `src/content/` as typed TypeScript or MDX with typed frontmatter. No CMS in v1.
+All structured content lives in **Sanity**, queried at build/request time via GROQ. The Sanity Studio is embedded in this Next.js app at `/studio` (separate auth from the public site).
 
-### 8.1 Services (`content/services.ts`)
+### 8.1 Sanity setup
 
-```ts
-type SubService = { slug: string; title: { id: string; en: string }; description: { id: string; en: string } };
+- Sanity project + dataset (`production`) created via Sanity CLI
+- Studio embedded using `next-sanity` + `sanity` packages
+- Studio route protected by Sanity's own auth (Google / email login per editor)
+- Schemas defined in `sanity/schemas/`
+- Content delivered via GROQ queries in `lib/sanity/queries.ts`
+- Image handling via `@sanity/image-url` — Sanity-hosted CDN, on-the-fly transforms
 
-type Service = {
-  slug: 'ai-implementation' | 'tech-solutions';
-  title: { id: string; en: string };
-  tagline: { id: string; en: string };
-  subServices: SubService[];
-  useCases: UseCase[];
-};
-```
+### 8.2 Bilingual strategy
 
-### 8.2 Case studies (`content/case-studies/<slug>.<locale>.mdx`)
+Field-level translation: every translatable field is an object `{ id: string; en: string }`. Studio uses Sanity's [Internationalized Array](https://www.sanity.io/plugins/internationalized-array) plugin so editors see both language inputs side-by-side. Slugs are language-independent (shared between id/en versions).
 
-Frontmatter:
-```yaml
----
-slug: acme-inventory
-client: Acme Manufacturing
-title: Replaced 4 spreadsheets with a unified inventory ERP
-oneLineOutcome: Cut monthly reconciliation from 3 days to 2 hours
-serviceLine: tech-solutions
-industry: manufacturing
-tags: [erp, inventory, indonesia]
-coverImage: /images/work/acme/cover.jpg
-publishedAt: 2026-02-10
-featured: true
-metrics:
-  - label: Reconciliation time
-    before: 3 days
-    after: 2 hours
-  - label: Stock accuracy
-    before: 78%
-    after: 99%
----
-```
+### 8.3 Schemas
 
-Body uses MDX with `<Challenge>`, `<Approach>`, `<Solution>`, `<Results>`, `<MetricCallout>` custom components.
+**`service`** (singleton-style; two documents: `ai-implementation`, `tech-solutions`)
+- `slug`, `title` (i18n), `tagline` (i18n), `heroImage`
+- `subServices`: array of `{ title (i18n), description (i18n), icon (string from Lucide names) }`
+- `useCases`: array of `{ title (i18n), description (i18n), outcomeMetric (i18n, optional) }`
 
-### 8.3 Blog posts (`content/blog/<slug>.<locale>.mdx`)
+**`caseStudy`**
+- `slug`, `client`, `title` (i18n), `oneLineOutcome` (i18n)
+- `serviceLine` (reference to `service`), `industry` (string), `tags` (array of strings)
+- `coverImage`, `publishedAt`, `featured` (boolean)
+- `metrics`: array of `{ label (i18n), before (i18n), after (i18n) }`
+- `body`: structured content using these block types:
+  - `challenge` (rich text, i18n)
+  - `approach` (rich text, i18n)
+  - `solution` (rich text, i18n)
+  - `results` (rich text, i18n)
+  - `metricCallout` (label i18n, value i18n)
+  - Standard rich-text blocks (paragraph, heading, image, list, code)
 
-Frontmatter:
-```yaml
----
-slug: agents-vs-automation
-title: AI agents vs automation — which one do you actually need?
-excerpt: A short framing to help non-technical founders choose.
-publishedAt: 2026-03-01
-author: aldrian
-tags: [ai, agents, automation]
-readingTime: 6
-coverImage: /images/blog/agents-vs-automation/cover.jpg
----
-```
+**`blogPost`**
+- `slug`, `title` (i18n), `excerpt` (i18n)
+- `publishedAt`, `author` (reference to `teamMember`), `tags` (array)
+- `readingTime` (computed at query time from body word count)
+- `coverImage`
+- `body`: rich text (i18n) with image, callout, and code block types
 
-### 8.4 Pricing, FAQ, team
+**`teamMember`**
+- `name`, `role` (i18n), `bio` (i18n), `photo`, `socials` (array of `{ platform, url }`)
 
-Typed TS files. Each entry has `{ id, en }` for bilingual fields. FAQ entries include `tags: string[]` so service pages can filter by `ai`, `tech`, `pricing`, `process`.
+**`pricingTier`** (3 documents: starter, growth, custom)
+- `name` (i18n), `priceFrom` (number, IDR), `description` (i18n)
+- `includedItems`: array of i18n strings
+- `cta` (i18n), `order` (number for sort)
+- `featureMatrix`: array of `{ label (i18n), included (boolean) }`
 
-### 8.5 Authoring rules
+**`faqEntry`**
+- `question` (i18n), `answer` (rich text, i18n), `tags` (array: `ai`, `tech`, `pricing`, `process`)
 
-- Every case study and blog post requires both `.id.mdx` and `.en.mdx` files. CI check (optional in v1) errors if pairs are missing.
-- Slugs are language-independent (shared between id/en versions).
-- All images live under `public/images/` and are referenced absolutely.
+**`siteSettings`** (singleton)
+- `whatsappNumber`, `whatsappMessageId` (i18n), `whatsappMessageEn` (i18n)
+- `contactEmail`, `calcomLink`
+- `clientLogos`: array of `{ name, image }` for Home trust strip
+- `socialLinks`: array of `{ platform, url }`
+
+### 8.4 Caching and revalidation
+
+- Public pages fetch from Sanity with `next: { tags: ['<schemaName>'] }`
+- Sanity webhook → `/api/revalidate` Next.js route → `revalidateTag()` on edits
+- Pages render at request time with ISR fallback (`revalidate: 60` per page)
+- Studio runs in draft mode using `@sanity/preview-kit` for live preview
+
+### 8.5 Studio access
+
+- `/studio` route shows Sanity Studio with full editing UI
+- Editors invited via Sanity dashboard (Aldrian as Admin to start)
+- Optional: hide `/studio` route from sitemap and add `noindex` meta
 
 ## 9. Forms, booking, and integrations
 
@@ -392,8 +402,12 @@ Typed TS files. Each entry has `{ id, en }` for bilingual fields. FAQ entries in
 
 ### 9.3 WhatsApp
 
-- Configured number in env: `NEXT_PUBLIC_WHATSAPP_NUMBER`
-- FAB and footer link build `https://wa.me/<number>?text=<pre-filled message localized>`
+- Number: **+62 817 0008 101** (stored in Sanity `siteSettings.whatsappNumber`, env fallback `NEXT_PUBLIC_WHATSAPP_NUMBER`)
+- FAB and footer link build `https://wa.me/628170008101?text=<pre-filled message localized>`
+- **Pre-filled messages** (managed in Sanity, defaults below):
+  - **ID:** `Halo Kolabin! 👋 Saya tertarik diskusi tentang [AI Implementation / Tech Solutions] untuk bisnis saya. Boleh atur sesi konsultasi singkat?`
+  - **EN:** `Hi Kolabin! 👋 I'd like to explore how [AI Implementation / Tech Solutions] could fit my business. Could we schedule a quick chat?`
+- Pre-fill is dynamic per page: on AI Implementation page the bracketed text becomes "AI Implementation"; on Tech Solutions it becomes "Tech Solutions"; on generic pages the brackets are removed and message reads "AI Implementation atau Tech Solutions" / "your AI or tech project"
 
 ### 9.4 Analytics
 
@@ -430,7 +444,7 @@ Typed TS files. Each entry has `{ id, en }` for bilingual fields. FAQ entries in
 - CLS < 0.05 (achievable via `next/font` and explicit image dimensions)
 - Total JS shipped on Home: < 150KB gzipped
 - Images: `next/image` everywhere, AVIF + WebP, lazy by default, eager only for Hero
-- No third-party scripts except Plausible and Cal.com (lazy-loaded only on Contact page)
+- No third-party scripts on public pages except Plausible and Cal.com (lazy-loaded only on Contact page). Sanity Studio is route-scoped to `/studio` and never loaded on public pages.
 
 ## 13. Deployment
 
@@ -438,38 +452,47 @@ Typed TS files. Each entry has `{ id, en }` for bilingual fields. FAQ entries in
 - Two environments: production (`kolabin.id`) and preview (per-PR)
 - Env vars:
   - `RESEND_API_KEY`
-  - `CONTACT_INBOX_EMAIL`
-  - `NEXT_PUBLIC_WHATSAPP_NUMBER`
+  - `CONTACT_INBOX_EMAIL` = `hello@kolabin.com`
+  - `NEXT_PUBLIC_WHATSAPP_NUMBER` = `628170008101`
   - `NEXT_PUBLIC_CALCOM_LINK`
-  - `NEXT_PUBLIC_PLAUSIBLE_DOMAIN`
+  - `NEXT_PUBLIC_PLAUSIBLE_DOMAIN` = `kolabin.com`
+  - `NEXT_PUBLIC_SANITY_PROJECT_ID`
+  - `NEXT_PUBLIC_SANITY_DATASET` = `production`
+  - `SANITY_API_READ_TOKEN` (for ISR + draft previews)
+  - `SANITY_REVALIDATE_SECRET` (for webhook auth)
   - `TURNSTILE_SECRET_KEY` (optional)
-- Domain: `kolabin.id` (TBD — adjust if different)
-- Image domains allowlist: `images.unsplash.com` (placeholder), self
+- Domain: `kolabin.com`
+- Image domains allowlist: `cdn.sanity.io`, self
 
 ## 14. Out of scope for v1
 
-- CMS (Sanity/Contentlayer) — content stays as in-repo MDX
 - Newsletter signup with provider (Mailchimp/Beehiiv)
 - Live chat / chatbot widget (WhatsApp covers this)
-- Authentication / customer login
+- Authentication for end-users (Sanity Studio has its own auth)
 - A/B testing framework
 - Per-region pricing
 - Dark mode toggle (palette is light-only by intent; can revisit)
 - Customer portal / project status pages
+- Multi-author workflows / approval queues in Sanity (single editor v1)
 
 ## 15. Open items requiring user input before launch
 
-These are content/configuration items, not blockers for building the structure:
+Confirmed:
+- Domain: `kolabin.com`
+- Contact email: `hello@kolabin.com`
+- WhatsApp: `+62 817 0008 101`
+- WhatsApp pre-fill messages (defaults in §9.3; editable in Sanity)
 
-1. Actual WhatsApp number for FAB and links
-2. Cal.com (or Calendly) account link
-3. Resend account + `hello@` inbox
-4. Domain registration and DNS
-5. Real case studies (1 minimum for credible launch)
-6. Final logo (wordmark works for v1; can swap a designed mark later)
-7. Confirmed pricing tier numbers (currency, ranges)
-8. Real team bios and photos for About page
-9. Plausible account + domain configured
+Still needed:
+1. Cal.com (or Calendly) account link
+2. Resend account + verified sending domain for `hello@kolabin.com`
+3. Sanity project created (free tier)
+4. Plausible account + `kolabin.com` configured
+5. DNS pointing `kolabin.com` to Vercel
+6. Real case studies (1 minimum for credible launch)
+7. Final logo (wordmark works for v1; can swap a designed mark later)
+8. Confirmed pricing tier numbers (currency, ranges)
+9. Real team bios and photos for About page
 
 ## 16. Success criteria
 
@@ -479,3 +502,4 @@ These are content/configuration items, not blockers for building the structure:
 - Booking embed loads and shows availability
 - Site renders correctly on iPhone SE viewport (375px)
 - All CTAs convert to either `/contact`, Cal.com booking, or WhatsApp — no dead clicks
+- Sanity Studio at `/studio` loads, allows editing all schemas, and changes appear on the live site within 60s of publish (via webhook revalidation)
